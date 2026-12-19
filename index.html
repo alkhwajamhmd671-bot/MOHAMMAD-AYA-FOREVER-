@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MOHAMMAD & AYA FOREVER</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #050507; overflow: hidden; height: 100vh; width: 100vw; font-family: sans-serif; }
+    canvas { display: block; }
+    #replay {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      padding: 10px 22px; background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 70, 95, 0.5); color: #fff; border-radius: 999px;
+      cursor: pointer; font-size: 14px; opacity: 0; pointer-events: none;
+      transition: opacity 0.8s ease;
+    }
+    #replay.show { opacity: 1; pointer-events: auto; }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <button id="replay">إعادة العرض</button>
+  <script>
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    const replayBtn = document.getElementById("replay");
+
+    let W, H;
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const words = ["Love", "Hug", "Forever", "Together", "Always", "حنان", "حبيبي", "حياتي", "حب", "عناق", "Amour", "Te amo", "MOHAMMAD", "AYA"];
+
+    function createSilhouette(side) {
+      const pts = [];
+      const dir = side === "left" ? 1 : -1;
+
+      // الرأس
+      for (let i = 0; i < 28; i++) {
+        const a = (i / 28) * Math.PI * 2;
+        pts.push({ ox: Math.cos(a) * 24 + dir * 8, oy: Math.sin(a) * 30 - 100, word: words[i % words.length] });
+      }
+      // الأكتاف والظهر
+      for (let i = 0; i < 40; i++) {
+        const t = i / 39;
+        const y = -65 + t * 180;
+        const x = -dir * (35 + Math.sin(t * Math.PI) * 20);
+        pts.push({ ox: x, oy: y, word: words[(i + 4) % words.length] });
+      }
+      // مسار الذراع والخصر الخارجي
+      for (let i = 0; i < 35; i++) {
+        const t = i / 34;
+        const y = -20 + t * 150;
+        const x = dir * (20 + t * 15 - Math.sin(t * Math.PI) * 10);
+        pts.push({ ox: x, oy: y, word: words[(i + 8) % words.length] });
+      }
+      return pts;
+    }
+
+    const leftPerson = createSilhouette("left");
+    const rightPerson = createSilhouette("right");
+
+    function getInfinityPoint(t, scale) {
+      const denom = 1 + Math.sin(t) * Math.sin(t);
+      return {
+        x: (scale * Math.cos(t)) / denom,
+        y: (scale * Math.sin(t) * Math.cos(t)) / denom
+      };
+    }
+
+    function mixColor(prog) {
+      const g = Math.round(255 * (1 - prog) + 28 * prog);
+      const b = Math.round(255 * (1 - prog) + 60 * prog);
+      return `rgb(255, ${g}, ${b})`;
+    }
+
+    let startTime = performance.now();
+    replayBtn.addEventListener("click", () => { startTime = performance.now(); replayBtn.classList.remove("show"); });
+
+    function animate(now) {
+      const elapsed = (now - startTime) / 1000;
+      ctx.clearRect(0, 0, W, H);
+      const cx = W / 2, cy = H / 2 + 30;
+      const scale = Math.min(W, H) / 640;
+
+      const approach = Math.min(1, elapsed / 3.2);
+      const easeApproach = 1 - Math.pow(1 - approach, 3);
+      const hugProgress = Math.max(0, Math.min(1, (elapsed - 3.2) / 1.6));
+      const easeHug = 1 - Math.pow(1 - hugProgress, 2);
+
+      // مسافة أوسع بالأطراف لضمان عدم التداخل
+      const startDist = Math.max(W * 0.42, 280);
+      const hugDist = 18 * scale;
+      const dist = startDist + (hugDist - startDist) * easeApproach;
+
+      const color = mixColor(easeHug);
+      const glow = easeHug > 0.1 ? 16 * easeHug : 4;
+
+      function drawPerson(points, centerX, centerY, phase) {
+        ctx.save();
+        ctx.font = `bold ${Math.max(9, 10.5 * scale)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = color;
+        ctx.shadowColor = easeHug > 0.1 ? "#ff1e42" : "#ffffff";
+        ctx.shadowBlur = glow;
+
+        const breathe = 1 + 0.018 * Math.sin(elapsed * 2 + phase);
+        points.forEach((p, i) => {
+          const waveX = Math.sin(elapsed * 2.2 + i * 0.25) * 1.8 * scale;
+          const waveY = Math.cos(elapsed * 2.2 + i * 0.25) * 1.8 * scale;
+          const x = cx + centerX + p.ox * scale * breathe + waveX;
+          const y = cy + centerY + p.oy * scale * breathe + waveY;
+          ctx.fillText(p.word, x, y);
+        });
+        ctx.restore();
+      }
+
+      // إزاحة منفصلة لكل شخصية مع ثبات الحجم
+      drawPerson(leftPerson, -dist/2, 0, 0);
+      drawPerson(rightPerson, dist/2, 0, 3.14);
+
+      if (hugProgress > 0) {
+        ctx.save();
+        ctx.globalAlpha = hugProgress;
+        ctx.strokeStyle = "#ff1e42";
+        ctx.lineWidth = Math.max(3.5, 5 * scale);
+        ctx.shadowColor = "#ff1e42";
+        ctx.shadowBlur = 24;
+
+        ctx.beginPath();
+        for (let t = 0; t <= Math.PI * 2; t += 0.04) {
+          const pt = getInfinityPoint(t + elapsed * 0.5, 48 * scale);
+          if (t === 0) ctx.moveTo(cx + pt.x, cy - 10 * scale + pt.y);
+          else ctx.lineTo(cx + pt.x, cy - 10 * scale + pt.y);
+        }
+        ctx.stroke();
+
+        const sparkPt = getInfinityPoint(elapsed * 2.2, 48 * scale);
+        ctx.fillStyle = "#ffd6de";
+        ctx.beginPath();
+        ctx.arc(cx + sparkPt.x, cy - 10 * scale + sparkPt.y, 4 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const textAlpha = Math.min(1, (elapsed - 3.8) / 1.0);
+        if (textAlpha > 0) {
+          ctx.save();
+          ctx.globalAlpha = textAlpha;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = `bold ${Math.max(20, 28 * scale)}px sans-serif`;
+          ctx.fillStyle = "#ff294c";
+          ctx.shadowColor = "#ff1e42";
+          ctx.shadowBlur = 22;
+          ctx.fillText("MOHAMMAD & AYA FOREVER", cx, cy - 185 * scale);
+          ctx.restore();
+        }
+
+        if (elapsed > 5.2) replayBtn.classList.add("show");
+      }
+
+      requestAnimationFrame(animate);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
